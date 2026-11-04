@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block title %}Alert #{{ alert.id }} - {{ alert.rule_name }}{% endblock %}
+
+{% block content %}
+<div class="detail-container">
+    <!-- Breadcrumb & Back Action -->
+    <div class="breadcrumb-bar">
+        <a href="{{ url_for('overview') }}" class="back-link">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="19" y1="12" x2="5" y2="12"/>
+                <polyline points="12 19 5 12 12 5"/>
+            </svg>
+            Back to Overview
+        </a>
+        <span class="breadcrumb-separator">/</span>
+        <span class="breadcrumb-current">Alert #{{ alert.id }}</span>
+    </div>
+
+    <!-- Alert Hero Card -->
+    <div class="alert-hero-card">
+        <div class="hero-main">
+            <div class="hero-badges">
+                <span class="status-badge status-{{ alert.status|default('new')|lower }} status-badge-lg">
+                    {{ alert.status|default('new')|replace('_', ' ')|upper }}
+                </span>
+                <span class="sev-badge sev-{{ alert.severity|lower }} sev-badge-lg">
+                    {{ alert.severity|upper }}
+                </span>
+                <span class="rule-id-pill mono">{{ alert.rule_id }}</span>
+                {% if alert.src_ip %}
+                <span class="ip-pill mono">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
+                        <path d="M2 12h20"/>
+                    </svg>
+                    {{ alert.src_ip }}
+                </span>
+                {% endif %}
+            </div>
+            <h1 class="hero-title">{{ alert.rule_name }}</h1>
+            <p class="hero-summary">{{ alert.summary }}</p>
+        </div>
+
+        <div class="hero-actions">
+            <a href="{{ url_for('export_alert_log', alert_id=alert.id) }}" class="btn-action-outline" title="Download raw evidence log file">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                Download .log
+            </a>
+            <a href="{{ url_for('export_alert_json', alert_id=alert.id) }}" class="btn-action-outline" title="Export incident JSON bundle">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                </svg>
+                Export JSON
+            </a>
+            <button type="button" class="btn-copy-all" id="btnCopyAllLogs" onclick="copyAllRawLogs()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                Copy Raw Logs
+            </button>
+        </div>
+    </div>
+
+    <!-- POST-BRUTE-FORCE COMPROMISE WARNING -->
+    {% if compromise %}
+    <div class="compromise-alert-banner">
+        <div class="compromise-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+        </div>
+        <div class="compromise-content">
+            <div class="compromise-title">
+                CRITICAL WARNING: HOST COMPROMISED BY THIS ATTACKER
+                <span class="compromise-pill">SUCCESSFUL ROOT BREACH</span>
+            </div>
+            <div class="compromise-body">
+                This origin IP (<strong class="mono">{{ compromise.src_ip }}</strong>) successfully logged into account <strong class="mono">{{ compromise.user }}</strong> at <span class="mono">{{ compromise.timestamp|format_ts }}</span> following {{ compromise.prior_failures }} failed attempts in the immediate time window.
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Context Intel Grid (4 Cards) -->
+    <div class="intel-grid">
+        <!-- Card 1: Attacker & Target -->
+        <div class="intel-card">
+            <div class="intel-card-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="2" x2="12" y2="6"/>
+                    <line x1="12" y1="18" x2="12" y2="22"/>
+                    <line x1="2" y1="12" x2="6" y2="12"/>
+                    <line x1="18" y1="12" x2="22" y2="12"/>
+                </svg>
+                <span>Attribution & Scope</span>
+            </div>
+            <div class="intel-body">
+                <div class="meta-row">
+                    <span class="meta-label">Attacker IP:</span>
+                    <span class="meta-val mono">
+                        {% if alert.src_ip %}
+                            <a href="{{ url_for('overview', ip=alert.src_ip) }}" class="ip-link">{{ alert.src_ip }}</a>
+                        {% else %}
+                            <span class="text-muted">N/A</span>
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Grouping Key:</span>
+                    <span class="meta-val mono">{{ alert.group_key }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Primary Source:</span>
+                    <span class="meta-val">{{ events[0].source if events else 'unknown' }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 2: MITRE ATT&CK Framework -->
+        <div class="intel-card">
+            <div class="intel-card-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                <span>MITRE ATT&CK Mapping</span>
+            </div>
+            <div class="intel-body">
+                <div class="meta-row">
+                    <span class="meta-label">Technique ID:</span>
+                    <span class="meta-val">
+                        {% if alert.mitre_id %}
+                        {% set tech_parts = alert.mitre_id.split('.') %}
+                        {% if tech_parts|length > 1 %}
+                            {% set mitre_url = 'https://attack.mitre.org/techniques/' + tech_parts[0] + '/' + tech_parts[1] + '/' %}
+                        {% else %}
+                            {% set mitre_url = 'https://attack.mitre.org/techniques/' + tech_parts[0] + '/' %}
+                        {% endif %}
+                        <a href="{{ mitre_url }}" target="_blank" rel="noopener noreferrer" class="mitre-link mono">
+                            {{ alert.mitre_id }} ↗
+                        </a>
+                        {% else %}
+                        <span class="text-muted">N/A</span>
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Technique Name:</span>
+                    <span class="meta-val">{{ alert.mitre_name or 'N/A' }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Tactic:</span>
+                    <span class="meta-val">
+                        <span class="tactic-pill">{{ alert.mitre_tactic or 'Unknown' }}</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 3: Attack Timeline -->
+        <div class="intel-card">
+            <div class="intel-card-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <polyline points="12 6 12 12 16 14"/>
+                </svg>
+                <span>Attack Timeline</span>
+            </div>
+            <div class="intel-body">
+                <div class="meta-row">
+                    <span class="meta-label">First Seen:</span>
+                    <span class="meta-val">{{ alert.first_seen|format_ts }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Last Seen:</span>
+                    <span class="meta-val">{{ alert.last_seen|format_ts }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Burst Duration:</span>
+                    <span class="meta-val"><span class="duration-badge">{{ duration }}</span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 4: Evidence Stats -->
+        <div class="intel-card">
+            <div class="intel-card-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                    <polyline points="10 9 9 9 8 9"/>
+                </svg>
+                <span>Evidence Volume</span>
+            </div>
+            <div class="intel-body">
+                <div class="meta-row">
+                    <span class="meta-label">Correlated Logs:</span>
+                    <span class="meta-val"><strong class="highlight-count">{{ events|length }}</strong> lines</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Event Types:</span>
+                    <span class="meta-val">
+                        {% for etype, ecount in type_counts.items() %}
+                            <span class="type-pill mono">{{ etype }} ({{ ecount }})</span>
+                        {% endfor %}
+                    </span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Detection Timestamp:</span>
+                    <span class="meta-val text-muted">{{ alert.created_at|format_ts }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SOC Analyst Triage Box -->
+    <div class="card triage-card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Incident Triage & Remediation</h2>
+                <p class="card-subtitle">Manage alert lifecycle state and document analyst findings</p>
+            </div>
+        </div>
+        <div class="triage-body">
+            <form id="triageForm" onsubmit="saveAlertTriage(event, {{ alert.id }})" class="triage-form">
+                <div class="triage-row">
+                    <div class="triage-field">
+                        <label for="alertStatusSelect">Lifecycle Status:</label>
+                        <select id="alertStatusSelect" class="triage-select">
+                            <option value="new" {% if alert.status == 'new' %}selected{% endif %}>New</option>
+                            <option value="investigating" {% if alert.status == 'investigating' %}selected{% endif %}>Investigating</option>
+                            <option value="resolved" {% if alert.status == 'resolved' %}selected{% endif %}>Resolved</option>
+                            <option value="false_positive" {% if alert.status == 'false_positive' %}selected{% endif %}>False Positive</option>
+                        </select>
+                    </div>
+                    <div class="triage-field triage-field-full">
+                        <label for="analystNotesInput">Analyst Notes / Forensic Findings:</label>
+                        <textarea id="analystNotesInput" rows="2" placeholder="Document containment actions, ticket references, or false positive rationale...">{{ alert.analyst_notes|default('') }}</textarea>
+                    </div>
+                </div>
+                <div class="triage-actions">
+                    <button type="submit" class="btn-save-triage" id="btnSaveTriage">
+                        Save Triage State
+                    </button>
+                    <span id="triageSaveFeedback" class="triage-feedback"></span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Forensic Evidence: Raw Log Lines (Core Feature) -->
+    <div class="card raw-logs-card">
+        <div class="raw-logs-header">
+            <div>
+                <h2 class="card-title">Correlated Forensic Evidence ({{ events|length }} Raw Log Records)</h2>
+                <p class="card-subtitle">Exact verbatim logs ingested into MiniSIEM with live threat keyword highlighting</p>
+            </div>
+            <div class="logs-filter-wrap">
+                <div class="search-box">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <input type="text" id="rawLogFilter" placeholder="Filter raw logs in real time..." oninput="filterRawLogs()">
+                </div>
+                <span class="filter-count" id="visibleLogCount">{{ events|length }} / {{ events|length }}</span>
+            </div>
+        </div>
+
+        <div class="raw-logs-stream" id="rawLogsContainer">
+            {% if events %}
+                {% for event in events %}
+                <div class="raw-log-entry" data-raw="{{ event.raw|escape }}" data-line="{{ loop.index }}">
+                    <div class="log-meta-bar">
+                        <div class="log-meta-left">
+                            <span class="log-idx mono">#{{ loop.index }}</span>
+                            <span class="log-ts mono">{{ event.timestamp }}</span>
+                            <span class="log-type-tag mono">{{ event.event_type }}</span>
+                            {% if event.source == 'web' and event.status %}
+                                <span class="status-tag status-{{ event.status }} mono">HTTP {{ event.status }}</span>
+                                {% if event.method %}
+                                <span class="method-tag mono">{{ event.method }}</span>
+                                {% endif %}
+                            {% endif %}
+                            {% if event.user %}
+                                <span class="user-tag mono">user: {{ event.user }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="log-meta-right">
+                            <button type="button" class="btn-copy-line" onclick="copySingleLine(this)" title="Copy this raw log line">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                                </svg>
+                                <span>Copy</span>
+                            </button>
+                        </div>
+                    </div>
+                    <!-- The exact, un-truncated raw log line with threat highlighting class -->
+                    <pre class="raw-log-code"><code class="mono highlightable-log">{{ event.raw }}</code></pre>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state-card">
+                    <p>No evidence events were found linked to this alert.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Raw logs array for fast full copy -->
+<script>
+    window.RAW_LOGS = [
+        {% for event in events %}
+        {{ event.raw|tojson }}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+</script>
+{% endblock %}

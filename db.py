@@ -11,7 +11,7 @@ COLUMNS = (
     "method", "path", "status", "user_agent",
 )
 
-SCHEMA = """
+BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp  TEXT NOT NULL,   -- ISO format: 2026-11-01T10:15:32
@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS alerts (
     last_seen      TEXT NOT NULL,
     event_count    INTEGER NOT NULL,
     summary        TEXT NOT NULL,
-    created_at     TEXT NOT NULL
+    created_at     TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'new', -- new / investigating / resolved / false_positive
+    analyst_notes  TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_src_ip ON alerts(src_ip);
 
@@ -56,6 +58,8 @@ CREATE TABLE IF NOT EXISTS alert_events (
 );
 """
 
+SCHEMA = BASE_SCHEMA
+
 
 def get_connection(db_path=DB_PATH):
     conn = sqlite3.connect(db_path)
@@ -64,9 +68,22 @@ def get_connection(db_path=DB_PATH):
 
 
 def init_db(db_path=DB_PATH):
-    """Create the table if it doesn't exist yet. Safe to call repeatedly."""
+    """Create the tables if they don't exist yet, and ensure schema migrations."""
     conn = get_connection(db_path)
-    conn.executescript(SCHEMA)
+    conn.executescript(BASE_SCHEMA)
+
+    # Safe migration: ensure new columns exist if DB was initialized with earlier schema
+    cursor = conn.execute("PRAGMA table_info(alerts)")
+    existing_cols = {row["name"] for row in cursor.fetchall()}
+    if existing_cols:
+        if "status" not in existing_cols:
+            conn.execute("ALTER TABLE alerts ADD COLUMN status TEXT NOT NULL DEFAULT 'new'")
+        if "analyst_notes" not in existing_cols:
+            conn.execute("ALTER TABLE alerts ADD COLUMN analyst_notes TEXT NOT NULL DEFAULT ''")
+
+    # Now safe to create index on status
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+
     conn.commit()
     conn.close()
 
@@ -82,8 +99,6 @@ def reset_events(db_path=DB_PATH):
 def insert_events(events, db_path=DB_PATH):
     """Insert a list of event dicts. Returns how many rows were inserted."""
     rows = [tuple(e.get(col) for col in COLUMNS) for e in events]
-    # f-string SQL is safe HERE because COLUMNS is our own constant, never log data.
-    # Values from logs always go through the ? placeholders.
     placeholders = ", ".join("?" for _ in COLUMNS)
     sql = f"INSERT INTO events ({', '.join(COLUMNS)}) VALUES ({placeholders})"
     conn = get_connection(db_path)
@@ -103,7 +118,6 @@ def reset_alerts(conn):
     """Delete all alerts and their evidence (detection is re-run from scratch each time)."""
     conn.execute("DELETE FROM alert_events")
     conn.execute("DELETE FROM alerts")
-    # AUTOINCREMENT remembers its last id; forget it so ids restart at 1 on every run
     conn.execute("DELETE FROM sqlite_sequence WHERE name = 'alerts'")
 
 
@@ -118,3 +132,20 @@ def insert_alert(conn, alert, event_ids):
         [(alert_id, eid) for eid in event_ids],
     )
     return alert_id
+
+
+def update_alert_triage(conn, alert_id, status, notes=None):
+    """Update an alert's triage status and optional analyst notes."""
+    valid_statuses = ("new", "investigating", "resolved", "false_positive")
+    status = status.lower().strip()
+    if status not in valid_statuses:
+        raise ValueError(f"Invalid status: {status}. Must be one of {valid_statuses}")
+
+    if notes is not None:
+        conn.execute(
+            "UPDATE alerts SET status = ?, analyst_notes = ? WHERE id = ?",
+            (status, notes.strip(), alert_id),
+        )
+    else:
+        conn.execute("UPDATE alerts SET status = ? WHERE id = ?", (status, alert_id))
+    conn.commit()

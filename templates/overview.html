@@ -1,0 +1,444 @@
+{% extends "base.html" %}
+
+{% block title %}SOC Overview{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <!-- Top Dashboard Header -->
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Threat Intelligence Overview</h1>
+            <p class="page-subtitle">Real-time log ingestion, sliding window correlation, and incident triage</p>
+        </div>
+        <div class="header-actions">
+            {% if severity_filter or status_filter or ip_filter or search_query %}
+            <div class="active-filters-banner">
+                <span class="filter-label">Filtered by:</span>
+                {% if severity_filter %}
+                    <span class="filter-tag">Severity: {{ severity_filter|upper }}</span>
+                {% endif %}
+                {% if status_filter %}
+                    <span class="filter-tag">Status: {{ status_filter|upper }}</span>
+                {% endif %}
+                {% if ip_filter %}
+                    <span class="filter-tag">IP: {{ ip_filter }}</span>
+                {% endif %}
+                {% if search_query %}
+                    <span class="filter-tag">Search: "{{ search_query }}"</span>
+                {% endif %}
+                <a href="{{ url_for('overview') }}" class="filter-clear-btn" title="Clear all filters">✕ Clear</a>
+            </div>
+            {% endif %}
+
+            <a href="{{ url_for('export_alerts_csv') }}" class="btn-export-csv" title="Download all alerts as CSV">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                Export CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- HIGH-PRIORITY COMPROMISE BANNER (Post-Brute-Force Success) -->
+    {% if compromises %}
+        {% for c in compromises %}
+        <div class="compromise-alert-banner">
+            <div class="compromise-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                    <line x1="12" y1="9" x2="12" y2="13"/>
+                    <line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+            </div>
+            <div class="compromise-content">
+                <div class="compromise-title">
+                    POTENTIAL SYSTEM COMPROMISE CONFIRMED
+                    <span class="compromise-pill">AUTHENTICATION BREACH</span>
+                </div>
+                <div class="compromise-body">
+                    Attacker IP <strong class="mono">{{ c.src_ip }}</strong> successfully logged into account <strong class="mono">{{ c.user }}</strong> on host <strong class="mono">{{ c.host }}</strong> at <span class="mono">{{ c.timestamp|format_ts }}</span> immediately following <strong>{{ c.prior_failures }} failed attempts</strong> within 10 minutes.
+                </div>
+            </div>
+            <div class="compromise-action">
+                <a href="{{ url_for('overview', ip=c.src_ip) }}" class="btn-compromise-filter">
+                    Filter Attacker Logs &rarr;
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- 1. Key Stat Cards -->
+    <div class="stats-grid">
+        <!-- Stat Card 1: Total Alerts -->
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <span class="stat-label">Total Alerts</span>
+                <span class="stat-icon-wrap icon-purple">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="stat-value">{{ stats.total_alerts }}</div>
+            <div class="stat-footer">
+                <span class="stat-trend">Triggered by detection rules</span>
+            </div>
+        </div>
+
+        <!-- Stat Card 2: High & Critical -->
+        <div class="stat-card stat-card-alert">
+            <div class="stat-card-header">
+                <span class="stat-label">Critical & High Threats</span>
+                <span class="stat-icon-wrap icon-red">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="stat-value text-red">{{ stats.critical_high }}</div>
+            <div class="stat-footer">
+                <span class="stat-trend danger">Requires priority investigation</span>
+            </div>
+        </div>
+
+        <!-- Stat Card 3: Unique Attacker IPs -->
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <span class="stat-label">Unique Attacker IPs</span>
+                <span class="stat-icon-wrap icon-orange">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
+                        <path d="M2 12h20"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="stat-value text-orange">{{ stats.unique_attackers }}</div>
+            <div class="stat-footer">
+                <span class="stat-trend">Identified threat sources</span>
+            </div>
+        </div>
+
+        <!-- Stat Card 4: Total Events Analyzed -->
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <span class="stat-label">Monitored Events</span>
+                <span class="stat-icon-wrap icon-blue">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="stat-value text-blue">{{ "{:,}".format(stats.total_events) }}</div>
+            <div class="stat-footer">
+                <span class="stat-trend">Indexed in database</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 24-Hour Attack Activity Histogram -->
+    <div class="card timeline-card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">24-Hour Event Timeline & Attack Bursts</h2>
+                <p class="card-subtitle">Hourly distribution of ingested telemetry showing attack spikes</p>
+            </div>
+            <div class="timeline-legend">
+                <span class="legend-item"><span class="legend-dot normal"></span> Baseline</span>
+                <span class="legend-item"><span class="legend-dot burst"></span> Attack Spike (&gt;40/hr)</span>
+            </div>
+        </div>
+        <div class="timeline-chart-wrap">
+            <div class="timeline-bars" id="timelineBars">
+                {% for hour, count in hourly_activity.items() %}
+                    {% set is_spike = count > 40 %}
+                    <div class="timeline-col" title="{{ hour }}:00 - {{ count }} events{% if is_spike %} (ATTACK SPIKE){% endif %}">
+                        <div class="timeline-bar-track">
+                            <!-- Max scale ~250 -->
+                            {% set bar_height = (count / 240 * 100)|round|int %}
+                            <div class="timeline-bar-fill {% if is_spike %}spike{% endif %}" style="height: {{ [bar_height, 100]|min }}%;">
+                                {% if count > 0 %}
+                                <span class="bar-tooltip-val">{{ count }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="timeline-label mono">{{ hour }}h</div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Mid Section: Severity Chart + Top Attacker IPs -->
+    <div class="analytics-grid">
+        <!-- Severity Chart & Distribution -->
+        <div class="card analytics-card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Threat Severity Distribution</h2>
+                    <p class="card-subtitle">Breakdown of incidents by risk classification</p>
+                </div>
+            </div>
+            <div class="severity-analytics-body">
+                <!-- Visual Donut Chart Container -->
+                <div class="chart-container">
+                    <canvas id="severityDonutChart" width="180" height="180"></canvas>
+                    <noscript>
+                        <div class="chart-fallback">
+                            <span class="fallback-total">{{ stats.total_alerts }}</span>
+                            <span class="fallback-label">Alerts</span>
+                        </div>
+                    </noscript>
+                </div>
+
+                <!-- Severity Progress Metrics -->
+                <div class="severity-bars">
+                    <!-- Critical -->
+                    <a href="{{ url_for('overview', severity='critical') }}" class="severity-bar-item {% if severity_filter == 'critical' %}selected{% endif %}" title="Filter by Critical">
+                        <div class="bar-info">
+                            <span class="sev-badge sev-critical">CRITICAL</span>
+                            <span class="bar-count">{{ severity_counts.critical }} <span class="bar-pct">({{ severity_pct.critical }}%)</span></span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-critical" style="width: {{ severity_pct.critical }}%;"></div>
+                        </div>
+                    </a>
+
+                    <!-- High -->
+                    <a href="{{ url_for('overview', severity='high') }}" class="severity-bar-item {% if severity_filter == 'high' %}selected{% endif %}" title="Filter by High">
+                        <div class="bar-info">
+                            <span class="sev-badge sev-high">HIGH</span>
+                            <span class="bar-count">{{ severity_counts.high }} <span class="bar-pct">({{ severity_pct.high }}%)</span></span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-high" style="width: {{ severity_pct.high }}%;"></div>
+                        </div>
+                    </a>
+
+                    <!-- Medium -->
+                    <a href="{{ url_for('overview', severity='medium') }}" class="severity-bar-item {% if severity_filter == 'medium' %}selected{% endif %}" title="Filter by Medium">
+                        <div class="bar-info">
+                            <span class="sev-badge sev-medium">MEDIUM</span>
+                            <span class="bar-count">{{ severity_counts.medium }} <span class="bar-pct">({{ severity_pct.medium }}%)</span></span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-medium" style="width: {{ severity_pct.medium }}%;"></div>
+                        </div>
+                    </a>
+
+                    <!-- Low -->
+                    <a href="{{ url_for('overview', severity='low') }}" class="severity-bar-item {% if severity_filter == 'low' %}selected{% endif %}" title="Filter by Low">
+                        <div class="bar-info">
+                            <span class="sev-badge sev-low">LOW</span>
+                            <span class="bar-count">{{ severity_counts.low }} <span class="bar-pct">({{ severity_pct.low }}%)</span></span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-low" style="width: {{ severity_pct.low }}%;"></div>
+                        </div>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Attacker IPs Leaderboard -->
+        <div class="card analytics-card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Top Attacker IPs</h2>
+                    <p class="card-subtitle">Highest volume origin addresses and breached rules</p>
+                </div>
+            </div>
+            <div class="attackers-list">
+                {% if top_attackers %}
+                    {% for attacker in top_attackers %}
+                    <div class="attacker-row">
+                        <div class="attacker-rank">#{{ loop.index }}</div>
+                        <div class="attacker-meta">
+                            <div class="attacker-ip-line">
+                                <span class="attacker-ip mono">{{ attacker.src_ip }}</span>
+                                <span class="sev-badge sev-{{ attacker.max_severity|lower }} sev-badge-sm">{{ attacker.max_severity|upper }}</span>
+                            </div>
+                            <div class="attacker-sub">
+                                <span>Rules: <code>{{ attacker.rule_ids }}</code></span>
+                                <span class="dot-separator">&bull;</span>
+                                <span>Last seen: {{ attacker.last_seen|format_ts }}</span>
+                            </div>
+                        </div>
+                        <div class="attacker-stats">
+                            <div class="attacker-alert-pill" title="Total alerts triggered">
+                                <strong>{{ attacker.alert_count }}</strong> {% if attacker.alert_count == 1 %}alert{% else %}alerts{% endif %}
+                            </div>
+                            <div class="attacker-event-count">
+                                {{ attacker.total_events }} logs
+                            </div>
+                            <a href="{{ url_for('overview', ip=attacker.src_ip) }}" class="btn-icon-filter" title="Filter alerts by {{ attacker.src_ip }}">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="empty-state-card">
+                        <p>No attacker IPs recorded yet.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Alerts Table Section -->
+    <div class="card alerts-table-card" id="alerts-section">
+        <div class="table-toolbar">
+            <div class="toolbar-title-wrap">
+                <h2 class="card-title">Security Incidents & Alerts</h2>
+                <span class="count-badge">{{ alerts|length }} Incident{% if alerts|length != 1 %}s{% endif %}</span>
+            </div>
+
+            <!-- Table Filters and Search -->
+            <form method="get" action="{{ url_for('overview') }}" class="toolbar-controls">
+                <div class="search-box">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <input type="text" name="q" placeholder="Search rules, IPs, MITRE, summaries..." value="{{ search_query }}">
+                </div>
+
+                <div class="select-box">
+                    <select name="severity" onchange="this.form.submit()">
+                        <option value="">All Severities</option>
+                        <option value="critical" {% if severity_filter == 'critical' %}selected{% endif %}>Critical</option>
+                        <option value="high" {% if severity_filter == 'high' %}selected{% endif %}>High</option>
+                        <option value="medium" {% if severity_filter == 'medium' %}selected{% endif %}>Medium</option>
+                        <option value="low" {% if severity_filter == 'low' %}selected{% endif %}>Low</option>
+                    </select>
+                </div>
+
+                <div class="select-box">
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">All Statuses</option>
+                        <option value="new" {% if status_filter == 'new' %}selected{% endif %}>New</option>
+                        <option value="investigating" {% if status_filter == 'investigating' %}selected{% endif %}>Investigating</option>
+                        <option value="resolved" {% if status_filter == 'resolved' %}selected{% endif %}>Resolved</option>
+                        <option value="false_positive" {% if status_filter == 'false_positive' %}selected{% endif %}>False Positive</option>
+                    </select>
+                </div>
+
+                {% if ip_filter %}
+                <input type="hidden" name="ip" value="{{ ip_filter }}">
+                {% endif %}
+
+                <button type="submit" class="btn-filter">Filter</button>
+
+                {% if severity_filter or status_filter or ip_filter or search_query %}
+                <a href="{{ url_for('overview') }}" class="btn-reset">Reset</a>
+                {% endif %}
+            </form>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="col-id">ID</th>
+                        <th class="col-status">Status</th>
+                        <th class="col-sev">Severity</th>
+                        <th class="col-rule">Rule & Detection</th>
+                        <th class="col-mitre">MITRE ATT&CK</th>
+                        <th class="col-ip">Attacker IP</th>
+                        <th class="col-evidence">Evidence</th>
+                        <th class="col-time">Timeline</th>
+                        <th class="col-action">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if alerts %}
+                        {% for alert in alerts %}
+                        <tr class="alert-row" data-id="{{ alert.id }}">
+                            <td class="col-id mono">#{{ alert.id }}</td>
+                            <td class="col-status">
+                                <span class="status-badge status-{{ alert.status|default('new')|lower }}">
+                                    {{ alert.status|default('new')|replace('_', ' ')|upper }}
+                                </span>
+                            </td>
+                            <td class="col-sev">
+                                <span class="sev-badge sev-{{ alert.severity|lower }}">
+                                    {{ alert.severity|upper }}
+                                </span>
+                            </td>
+                            <td class="col-rule">
+                                <div class="rule-name-text">{{ alert.rule_name }}</div>
+                                <div class="rule-id-text mono">{{ alert.rule_id }}</div>
+                            </td>
+                            <td class="col-mitre">
+                                {% if alert.mitre_id %}
+                                <div class="mitre-tag mono">{{ alert.mitre_id }}</div>
+                                <div class="mitre-tactic-text">{{ alert.mitre_tactic }}</div>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="col-ip mono">
+                                {% if alert.src_ip %}
+                                    <a href="{{ url_for('overview', ip=alert.src_ip) }}" class="ip-link" title="Filter by {{ alert.src_ip }}">{{ alert.src_ip }}</a>
+                                {% else %}
+                                    <span class="text-muted">N/A</span>
+                                {% endif %}
+                            </td>
+                            <td class="col-evidence">
+                                <span class="evidence-pill">{{ alert.event_count }} logs</span>
+                                <div class="summary-snippet" title="{{ alert.summary }}">{{ alert.summary }}</div>
+                            </td>
+                            <td class="col-time">
+                                <div class="time-main">{{ alert.first_seen|format_ts }}</div>
+                                <div class="time-sub">Span: {{ alert.first_seen|duration(alert.last_seen) }}</div>
+                            </td>
+                            <td class="col-action">
+                                <a href="{{ url_for('alert_detail', alert_id=alert.id) }}" class="btn-investigate" title="Inspect raw log evidence for alert #{{ alert.id }}">
+                                    Investigate &rarr;
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="9" class="table-empty">
+                                <div class="empty-state-wrap">
+                                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                        <circle cx="12" cy="12" r="10"/>
+                                        <path d="m9 12 2 2 4-4"/>
+                                    </svg>
+                                    <p class="empty-title">No alerts found</p>
+                                    <p class="empty-text">No alerts match your current filter parameters.</p>
+                                    {% if severity_filter or status_filter or ip_filter or search_query %}
+                                    <a href="{{ url_for('overview') }}" class="btn-reset-inline">Clear Active Filters</a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Severity chart data embedded safely for Chart.js -->
+<script>
+    window.SEVERITY_DATA = {
+        critical: {{ severity_counts.critical|default(0) }},
+        high: {{ severity_counts.high|default(0) }},
+        medium: {{ severity_counts.medium|default(0) }},
+        low: {{ severity_counts.low|default(0) }}
+    };
+</script>
+{% endblock %}
