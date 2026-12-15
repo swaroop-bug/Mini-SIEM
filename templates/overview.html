@@ -264,6 +264,18 @@
                             <div class="attacker-ip-line">
                                 <span class="attacker-ip mono">{{ attacker.src_ip }}</span>
                                 <span class="sev-badge sev-{{ attacker.max_severity|lower }} sev-badge-sm">{{ attacker.max_severity|upper }}</span>
+                                {% set intel = ip_enrichments.get(attacker.src_ip) if ip_enrichments else None %}
+                                {% if intel %}
+                                    {% if intel.is_private %}
+                                        <span class="abuse-badge abuse-private" title="RFC1918 Private Lab IP">PRIVATE LAB</span>
+                                    {% elif intel.abuse_confidence_score >= 50 %}
+                                        <span class="abuse-badge abuse-high" title="{{ intel.isp }} ({{ intel.country_code }})">{{ intel.abuse_confidence_score }}% ABUSE</span>
+                                    {% elif intel.abuse_confidence_score > 0 %}
+                                        <span class="abuse-badge abuse-med" title="{{ intel.isp }} ({{ intel.country_code }})">{{ intel.abuse_confidence_score }}% ABUSE</span>
+                                    {% else %}
+                                        <span class="abuse-badge abuse-clean" title="{{ intel.isp }} ({{ intel.country_code }})">CLEAN</span>
+                                    {% endif %}
+                                {% endif %}
                             </div>
                             <div class="attacker-sub">
                                 <span>Rules: <code>{{ attacker.rule_ids }}</code></span>

@@ -9,6 +9,7 @@ from flask import Flask, Response, abort, g, jsonify, render_template, request
 
 import db
 from engine.matcher import RULES_DIR, load_rules, run_detection
+from enrichment import enrich_all_alert_ips, enrich_ip
 
 
 def format_timestamp(ts_str):
@@ -197,6 +198,15 @@ def create_app(db_path=None):
         sql += " ORDER BY id DESC"
         alerts = conn.execute(sql, params).fetchall()
 
+        # 8. IP Threat Intelligence Enrichments (AbuseIPDB)
+        ip_enrichments = db.get_all_ip_enrichments(conn)
+        for attacker in top_attackers:
+            ip = attacker["src_ip"]
+            if ip and ip not in ip_enrichments:
+                enriched = enrich_ip(ip, conn)
+                if enriched:
+                    ip_enrichments[ip] = enriched
+
         return render_template(
             "overview.html",
             stats=stats,
@@ -207,6 +217,7 @@ def create_app(db_path=None):
             hourly_activity=hourly_activity,
             status_counts=status_counts,
             alerts=alerts,
+            ip_enrichments=ip_enrichments,
             severity_filter=severity_filter,
             status_filter=status_filter,
             ip_filter=ip_filter,
@@ -260,6 +271,7 @@ def create_app(db_path=None):
             type_counts[t] = type_counts.get(t, 0) + 1
 
         duration = calculate_duration(alert["first_seen"], alert["last_seen"])
+        ip_intel = enrich_ip(alert["src_ip"], conn) if alert["src_ip"] else None
 
         return render_template(
             "alert_detail.html",
@@ -268,6 +280,7 @@ def create_app(db_path=None):
             type_counts=type_counts,
             duration=duration,
             compromise=compromise,
+            ip_intel=ip_intel,
         )
 
     @app.route("/rules")

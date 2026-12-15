@@ -56,6 +56,23 @@ CREATE TABLE IF NOT EXISTS alert_events (
     event_id INTEGER NOT NULL REFERENCES events(id),
     PRIMARY KEY (alert_id, event_id)
 );
+
+-- AbuseIPDB Threat Intelligence Cache
+CREATE TABLE IF NOT EXISTS ip_enrichment (
+    ip                     TEXT PRIMARY KEY,
+    abuse_confidence_score INTEGER NOT NULL,
+    country_code           TEXT,
+    country_name           TEXT,
+    isp                    TEXT,
+    domain                 TEXT,
+    total_reports          INTEGER DEFAULT 0,
+    last_reported_at       TEXT,
+    is_whitelisted         BOOLEAN DEFAULT 0,
+    is_private             BOOLEAN DEFAULT 0,
+    raw_json               TEXT,
+    updated_at             TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_enrichment_score ON ip_enrichment(abuse_confidence_score);
 """
 
 SCHEMA = BASE_SCHEMA
@@ -82,6 +99,7 @@ def init_db(db_path=DB_PATH):
             conn.execute("ALTER TABLE alerts ADD COLUMN analyst_notes TEXT NOT NULL DEFAULT ''")
 
     # Now safe to create index on status
+    # Safe to create index on status
     conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
 
     conn.commit()
@@ -149,3 +167,33 @@ def update_alert_triage(conn, alert_id, status, notes=None):
     else:
         conn.execute("UPDATE alerts SET status = ? WHERE id = ?", (status, alert_id))
     conn.commit()
+
+
+# --------------------------------------------------------------------------
+# Threat Intelligence Enrichment Cache (AbuseIPDB)
+# --------------------------------------------------------------------------
+def get_ip_enrichment(conn, ip):
+    """Retrieve cached threat intelligence for an IP address."""
+    if not ip:
+        return None
+    row = conn.execute("SELECT * FROM ip_enrichment WHERE ip = ?", (ip,)).fetchone()
+    return dict(row) if row else None
+
+
+def save_ip_enrichment(conn, data):
+    """Insert or replace enriched IP threat intelligence in the cache table."""
+    cols = (
+        "ip", "abuse_confidence_score", "country_code", "country_name",
+        "isp", "domain", "total_reports", "last_reported_at",
+        "is_whitelisted", "is_private", "raw_json", "updated_at"
+    )
+    placeholders = ", ".join("?" for _ in cols)
+    sql = f"INSERT OR REPLACE INTO ip_enrichment ({', '.join(cols)}) VALUES ({placeholders})"
+    conn.execute(sql, tuple(data.get(c) for c in cols))
+    conn.commit()
+
+
+def get_all_ip_enrichments(conn):
+    """Get all cached IP enrichments as a dictionary {ip: data}."""
+    rows = conn.execute("SELECT * FROM ip_enrichment").fetchall()
+    return {r["ip"]: dict(r) for r in rows}

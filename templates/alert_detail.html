@@ -223,6 +223,52 @@
                 </div>
             </div>
         </div>
+
+        <!-- Card 5: AbuseIPDB Threat Intelligence -->
+        {% if ip_intel %}
+        <div class="intel-card">
+            <div class="intel-card-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    <circle cx="12" cy="11" r="3"/>
+                </svg>
+                <span>AbuseIPDB Threat Intel</span>
+            </div>
+            <div class="intel-body">
+                <div class="meta-row">
+                    <span class="meta-label">Abuse Score:</span>
+                    <span class="meta-val">
+                        {% if ip_intel.is_private %}
+                            <span class="abuse-badge abuse-private">PRIVATE LAB</span>
+                        {% elif ip_intel.abuse_confidence_score >= 50 %}
+                            <span class="abuse-badge abuse-high">{{ ip_intel.abuse_confidence_score }}% ABUSE</span>
+                        {% elif ip_intel.abuse_confidence_score > 0 %}
+                            <span class="abuse-badge abuse-med">{{ ip_intel.abuse_confidence_score }}% ABUSE</span>
+                        {% else %}
+                            <span class="abuse-badge abuse-clean">0% CLEAN</span>
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">ISP / Org:</span>
+                    <span class="meta-val">{{ ip_intel.isp or 'Unknown' }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Country:</span>
+                    <span class="meta-val">{{ ip_intel.country_name }} ({{ ip_intel.country_code }})</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Total Reports:</span>
+                    <span class="meta-val mono">
+                        {{ ip_intel.total_reports }}
+                        {% if not ip_intel.is_private and alert.src_ip %}
+                        &bull; <a href="https://www.abuseipdb.com/check/{{ alert.src_ip }}" target="_blank" rel="noopener noreferrer" class="mitre-link">Lookup ↗</a>
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
     </div>
 
     <!-- SOC Analyst Triage Box -->
