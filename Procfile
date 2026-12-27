@@ -1,0 +1,1 @@
+web: python load_logs.py --auth samples/real_auth.log --web samples/real_access.log --year 2026 --reset && python -m engine.matcher && python enrichment.py --all && gunicorn "app:create_app()" --bind 0.0.0.0:$PORT

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: minisiem
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python load_logs.py --auth samples/real_auth.log --web samples/real_access.log --year 2026 --reset && python -m engine.matcher && python enrichment.py --all && gunicorn "app:create_app()" --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: ABUSEIPDB_API_KEY
+        sync: false
