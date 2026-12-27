@@ -302,6 +302,80 @@ def create_app(db_path=None):
 
         return render_template("rules.html", rules=rules_data)
 
+    @app.route("/logs")
+    def logs_explorer():
+        conn = get_conn()
+        source_filter = request.args.get("source", "").strip()
+        type_filter = request.args.get("event_type", "").strip()
+        ip_filter = request.args.get("ip", "").strip()
+        search_query = request.args.get("q", "").strip()
+        page = max(1, request.args.get("page", 1, type=int))
+        per_page = 50
+        offset = (page - 1) * per_page
+
+        where_clauses = ["1=1"]
+        params = []
+        if source_filter:
+            where_clauses.append("source = ?")
+            params.append(source_filter)
+        if type_filter:
+            where_clauses.append("event_type = ?")
+            params.append(type_filter)
+        if ip_filter:
+            where_clauses.append("src_ip = ?")
+            params.append(ip_filter)
+        if search_query:
+            where_clauses.append("(raw LIKE ? OR src_ip LIKE ? OR user LIKE ? OR path LIKE ?)")
+            term = f"%{search_query}%"
+            params.extend([term, term, term, term])
+
+        where_sql = " AND ".join(where_clauses)
+        total_matching = conn.execute(f"SELECT COUNT(*) AS n FROM events WHERE {where_sql}", params).fetchone()["n"]
+        total_pages = max(1, (total_matching + per_page - 1) // per_page)
+
+        events = conn.execute(
+            f"SELECT * FROM events WHERE {where_sql} ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",
+            params + [per_page, offset],
+        ).fetchall()
+
+        sources = [r["source"] for r in conn.execute("SELECT DISTINCT source FROM events ORDER BY source").fetchall()]
+        event_types = [r["event_type"] for r in conn.execute("SELECT DISTINCT event_type FROM events ORDER BY event_type").fetchall()]
+
+        return render_template(
+            "logs.html",
+            events=events,
+            total_matching=total_matching,
+            page=page,
+            total_pages=total_pages,
+            sources=sources,
+            event_types=event_types,
+            source_filter=source_filter,
+            type_filter=type_filter,
+            ip_filter=ip_filter,
+            search_query=search_query,
+        )
+
+    @app.route("/export/blocklist")
+    def export_blocklist():
+        conn = get_conn()
+        fmt = request.args.get("format", "ufw").strip().lower()
+        rows = conn.execute(
+            "SELECT DISTINCT src_ip FROM alerts WHERE src_ip IS NOT NULL AND src_ip != '' AND status != 'false_positive' ORDER BY src_ip"
+        ).fetchall()
+        ips = [r["src_ip"] for r in rows]
+
+        if fmt == "iptables":
+            lines = [f"iptables -A INPUT -s {ip} -j DROP" for ip in ips]
+        else:
+            lines = [f"ufw deny from {ip} to any" for ip in ips]
+
+        content = "\n".join(lines) + ("\n" if lines else "")
+        return Response(
+            content,
+            mimetype="text/plain",
+            headers={"Content-Disposition": f"attachment; filename=minisiem-blocklist-{fmt}.sh"},
+        )
+
     @app.route("/api/alerts/<int:alert_id>/status", methods=["POST"])
     def update_status(alert_id):
         conn = get_conn()

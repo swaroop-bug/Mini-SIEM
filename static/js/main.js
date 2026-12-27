@@ -5,7 +5,43 @@
 document.addEventListener("DOMContentLoaded", () => {
     initSeverityChart();
     highlightThreatKeywords();
+    initAutoRefreshState();
 });
+
+let autoRefreshTimer = null;
+
+function initAutoRefreshState() {
+    const btn = document.getElementById("autoRefreshBtn");
+    const label = document.getElementById("autoRefreshLabel");
+    if (!btn || !label) return;
+
+    if (localStorage.getItem("minisiem_autorefresh") === "on") {
+        label.textContent = "Auto-Refresh: ON (30s)";
+        btn.style.borderColor = "#10b981";
+        btn.style.color = "#34d399";
+        autoRefreshTimer = setTimeout(() => window.location.reload(), 30000);
+    }
+}
+
+function toggleAutoRefresh() {
+    const isOn = localStorage.getItem("minisiem_autorefresh") === "on";
+    if (isOn) {
+        localStorage.setItem("minisiem_autorefresh", "off");
+        if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
+        const btn = document.getElementById("autoRefreshBtn");
+        const label = document.getElementById("autoRefreshLabel");
+        if (label) label.textContent = "Auto-Refresh: OFF";
+        if (btn) {
+            btn.style.borderColor = "";
+            btn.style.color = "";
+        }
+        showToast("Auto-refresh disabled", "success");
+    } else {
+        localStorage.setItem("minisiem_autorefresh", "on");
+        initAutoRefreshState();
+        showToast("Auto-refresh enabled (every 30s)", "success");
+    }
+}
 
 /**
  * Toast Notification Utility

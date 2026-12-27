@@ -151,6 +151,27 @@ class TestWebApp(unittest.TestCase):
         self.assertEqual(resp.mimetype, "text/csv")
         self.assertIn("SSH-001", resp.get_data(as_text=True))
 
+        # 4. Firewall blocklist export (ufw & iptables)
+        resp_ufw = self.client.get("/export/blocklist?format=ufw")
+        self.assertEqual(resp_ufw.status_code, 200)
+        self.assertIn("ufw deny from", resp_ufw.get_data(as_text=True))
+
+        resp_ipt = self.client.get("/export/blocklist?format=iptables")
+        self.assertEqual(resp_ipt.status_code, 200)
+        self.assertIn("iptables -A INPUT -s", resp_ipt.get_data(as_text=True))
+
+    def test_logs_explorer_page_200(self):
+        """Logs explorer renders paginated events and supports filtering."""
+        resp = self.client.get("/logs")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Live Log Explorer", html)
+        self.assertIn("Matching Events", html)
+
+        resp_filtered = self.client.get("/logs?source=auth.log&ip=203.0.113.50")
+        self.assertEqual(resp_filtered.status_code, 200)
+        self.assertIn("203.0.113.50", resp_filtered.get_data(as_text=True))
+
     def test_rules_catalog_page_200(self):
         """Rules catalog page loads and displays loaded YAML rules."""
         resp = self.client.get("/rules")

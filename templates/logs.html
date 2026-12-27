@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Log Explorer{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Live Log Explorer</h1>
+            <p class="page-subtitle">Search and filter all normalized events across SSH and Web telemetry</p>
+        </div>
+        <div class="header-actions">
+            <span class="count-badge">{{ "{:,}".format(total_matching) }} Matching Events</span>
+        </div>
+    </div>
+
+    <div class="card alerts-table-card">
+        <div class="table-toolbar">
+            <form method="get" action="{{ url_for('logs_explorer') }}" class="toolbar-controls" style="width: 100%; justify-content: space-between;">
+                <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+                    <div class="search-box">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"/>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                        <input type="text" name="q" placeholder="Search raw log, IP, user, path..." value="{{ search_query }}">
+                    </div>
+
+                    <div class="select-box">
+                        <select name="source" onchange="this.form.submit()">
+                            <option value="">All Sources</option>
+                            {% for s in sources %}
+                            <option value="{{ s }}" {% if source_filter == s %}selected{% endif %}>{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="select-box">
+                        <select name="event_type" onchange="this.form.submit()">
+                            <option value="">All Event Types</option>
+                            {% for t in event_types %}
+                            <option value="{{ t }}" {% if type_filter == t %}selected{% endif %}>{{ t }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <input type="text" name="ip" placeholder="Filter IP..." value="{{ ip_filter }}" style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.45rem 0.75rem; border-radius: var(--radius-sm); font-size: 0.82rem; width: 140px;">
+
+                    <button type="submit" class="btn-filter">Search</button>
+                    {% if source_filter or type_filter or ip_filter or search_query %}
+                    <a href="{{ url_for('logs_explorer') }}" class="btn-reset">Reset</a>
+                    {% endif %}
+                </div>
+
+                <div class="pagination-info mono" style="font-size: 0.8rem; color: var(--text-muted);">
+                    Page {{ page }} of {{ total_pages }}
+                </div>
+            </form>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Source</th>
+                        <th>Event Type</th>
+                        <th>Source IP</th>
+                        <th>User</th>
+                        <th>Raw Log</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if events %}
+                        {% for ev in events %}
+                        <tr class="alert-row">
+                            <td class="mono" style="white-space: nowrap; font-size: 0.78rem; color: var(--text-secondary);">{{ ev.timestamp }}</td>
+                            <td><span class="log-type-tag mono">{{ ev.source }}</span></td>
+                            <td><span class="type-pill mono">{{ ev.event_type }}</span></td>
+                            <td class="mono">
+                                {% if ev.src_ip %}
+                                <a href="{{ url_for('logs_explorer', ip=ev.src_ip) }}" class="ip-link">{{ ev.src_ip }}</a>
+                                {% else %}-{% endif %}
+                            </td>
+                            <td class="mono" style="color: #fde047;">{{ ev.user or '-' }}</td>
+                            <td class="mono highlightable-log" style="font-size: 0.78rem; max-width: 560px; word-break: break-all;">{{ ev.raw }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="table-empty">
+                                <div class="empty-state-wrap">
+                                    <p class="empty-title">No matching events</p>
+                                    <p class="empty-text">Try adjusting your search or filter criteria.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if total_pages > 1 %}
+        <div class="table-toolbar" style="border-top: 1px solid var(--border-color); border-bottom: none; justify-content: center; gap: 1rem;">
+            {% if page > 1 %}
+            <a href="{{ url_for('logs_explorer', page=page-1, source=source_filter, event_type=type_filter, ip=ip_filter, q=search_query) }}" class="btn-action-outline">&larr; Previous</a>
+            {% endif %}
+            <span class="mono" style="font-size: 0.82rem; color: var(--text-secondary);">Page {{ page }} / {{ total_pages }}</span>
+            {% if page < total_pages %}
+            <a href="{{ url_for('logs_explorer', page=page+1, source=source_filter, event_type=type_filter, ip=ip_filter, q=search_query) }}" class="btn-action-outline">Next &rarr;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

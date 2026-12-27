@@ -30,6 +30,21 @@
             </div>
             {% endif %}
 
+            <button type="button" id="autoRefreshBtn" class="btn-export-csv" onclick="toggleAutoRefresh()" title="Toggle 30s dashboard auto-refresh">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <polyline points="12 6 12 12 16 14"/>
+                </svg>
+                <span id="autoRefreshLabel">Auto-Refresh: OFF</span>
+            </button>
+
+            <a href="{{ url_for('export_blocklist', format='ufw') }}" class="btn-export-csv" title="Download UFW firewall blocklist for confirmed attackers">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                Blocklist (.sh)
+            </a>
+
             <a href="{{ url_for('export_alerts_csv') }}" class="btn-export-csv" title="Download all alerts as CSV">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
